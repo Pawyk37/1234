@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Search, Download, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,62 +14,21 @@ import { DataTable, DataRecord } from "@/components/data-table";
 import { RecordModal } from "@/components/record-modal";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { EmptyState } from "@/components/empty-state";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
-//todo: remove mock functionality
-const mockRecords: DataRecord[] = [
-  {
-    id: "1",
-    title: "Q4 Sales Report",
-    description: "Quarterly sales analysis and performance metrics for all regions",
-    category: "Reports",
-    status: "active",
-    createdAt: "2025-01-10",
-  },
-  {
-    id: "2",
-    title: "Customer Feedback Survey",
-    description: "Collection of customer reviews and suggestions from January campaign",
-    category: "Feedback",
-    status: "active",
-    createdAt: "2025-01-09",
-  },
-  {
-    id: "3",
-    title: "Marketing Campaign Draft",
-    description: "Initial draft for spring marketing campaign targeting new demographics",
-    category: "Marketing",
-    status: "draft",
-    createdAt: "2025-01-08",
-  },
-  {
-    id: "4",
-    title: "Product Roadmap 2025",
-    description: "Strategic planning document for product development this year",
-    category: "Documentation",
-    status: "active",
-    createdAt: "2025-01-05",
-  },
-  {
-    id: "5",
-    title: "User Research Findings",
-    description: "Analysis of user behavior patterns and feature requests",
-    category: "Research",
-    status: "active",
-    createdAt: "2025-01-03",
-  },
-  {
-    id: "6",
-    title: "Old Campaign Data",
-    description: "Historical marketing campaign data from previous year",
-    category: "Marketing",
-    status: "archived",
-    createdAt: "2024-12-15",
-  },
-];
+type DbRecord = {
+  id: string;
+  userId: string;
+  title: string;
+  description: string;
+  category: string;
+  status: string;
+  createdAt: string;
+};
 
 export default function DashboardPage() {
-  //todo: remove mock functionality
-  const [records, setRecords] = useState<DataRecord[]>(mockRecords);
+  const { toast } = useToast();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -78,6 +38,95 @@ export default function DashboardPage() {
   const [editingRecord, setEditingRecord] = useState<DataRecord | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingRecord, setDeletingRecord] = useState<DataRecord | null>(null);
+
+  // Fetch records
+  const { data: dbRecords = [], isLoading } = useQuery<DbRecord[]>({
+    queryKey: ["/api/records"],
+  });
+
+  // Convert DB records to DataRecord format
+  const records: DataRecord[] = useMemo(
+    () =>
+      dbRecords.map((r) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        category: r.category,
+        status: r.status as "active" | "archived" | "draft",
+        createdAt: new Date(r.createdAt).toISOString().split("T")[0],
+      })),
+    [dbRecords]
+  );
+
+  // Create record mutation
+  const createMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/records", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/records"] });
+      setModalOpen(false);
+      toast({
+        title: "Record created",
+        description: "Your record has been successfully created.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to create record",
+        description: error.message || "Could not create record",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update record mutation
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const res = await apiRequest("PATCH", `/api/records/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/records"] });
+      setModalOpen(false);
+      toast({
+        title: "Record updated",
+        description: "Your record has been successfully updated.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to update record",
+        description: error.message || "Could not update record",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete record mutation
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await apiRequest("DELETE", `/api/records/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/records"] });
+      setDeleteDialogOpen(false);
+      setDeletingRecord(null);
+      setSelectedIds((ids) => ids.filter((id) => id !== deletingRecord?.id));
+      toast({
+        title: "Record deleted",
+        description: "Your record has been successfully deleted.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to delete record",
+        description: error.message || "Could not delete record",
+        variant: "destructive",
+      });
+    },
+  });
 
   const filteredRecords = records.filter((record) => {
     const matchesSearch =
@@ -108,43 +157,32 @@ export default function DashboardPage() {
   };
 
   const handleModalSubmit = (data: any) => {
-    console.log("Form submitted:", data);
-    //todo: remove mock functionality - replace with actual API call
     if (modalMode === "create") {
-      const newRecord: DataRecord = {
-        id: String(records.length + 1),
-        ...data,
-        createdAt: new Date().toISOString().split("T")[0],
-      };
-      setRecords([...records, newRecord]);
+      createMutation.mutate(data);
     } else if (editingRecord) {
-      setRecords(
-        records.map((r) => (r.id === editingRecord.id ? { ...r, ...data } : r))
-      );
+      updateMutation.mutate({ id: editingRecord.id, data });
     }
-    setModalOpen(false);
   };
 
   const handleConfirmDelete = () => {
     if (deletingRecord) {
-      console.log("Deleting record:", deletingRecord);
-      //todo: remove mock functionality - replace with actual API call
-      setRecords(records.filter((r) => r.id !== deletingRecord.id));
-      setSelectedIds(selectedIds.filter((id) => id !== deletingRecord.id));
+      deleteMutation.mutate(deletingRecord.id);
     }
-    setDeleteDialogOpen(false);
-    setDeletingRecord(null);
   };
 
-  const handleBulkDelete = () => {
-    console.log("Bulk delete:", selectedIds);
-    //todo: remove mock functionality - replace with actual API call
-    setRecords(records.filter((r) => !selectedIds.includes(r.id)));
+  const handleBulkDelete = async () => {
+    for (const id of selectedIds) {
+      await apiRequest("DELETE", `/api/records/${id}`);
+    }
+    queryClient.invalidateQueries({ queryKey: ["/api/records"] });
     setSelectedIds([]);
+    toast({
+      title: "Records deleted",
+      description: `${selectedIds.length} record(s) deleted successfully.`,
+    });
   };
 
   const handleExport = () => {
-    console.log("Exporting records:", selectedIds.length > 0 ? selectedIds : "all");
     const dataToExport = selectedIds.length > 0
       ? records.filter((r) => selectedIds.includes(r.id))
       : filteredRecords;
@@ -153,10 +191,18 @@ export default function DashboardPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "records.json";
+    a.download = `records-${new Date().toISOString().split("T")[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col">
