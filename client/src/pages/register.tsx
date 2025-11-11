@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link } from "wouter";
 import { Database, UserPlus } from "lucide-react";
+import { useRegister } from "@/hooks/use-auth";
 import {
   Form,
   FormControl,
@@ -38,8 +39,10 @@ export default function RegisterPage() {
     },
   });
 
+  const registerMutation = useRegister();
+
   const onSubmit = (data: RegisterFormData) => {
-    console.log("Register attempt:", data);
+    registerMutation.mutate({ username: data.email, password: data.password });
   };
 
   return (
@@ -130,9 +133,14 @@ export default function RegisterPage() {
                   </FormItem>
                 )}
               />
-              <Button type="submit" className="w-full" data-testid="button-register">
+              <Button 
+                type="submit" 
+                className="w-full" 
+                data-testid="button-register"
+                disabled={registerMutation.isPending}
+              >
                 <UserPlus className="h-4 w-4 mr-2" />
-                Create Account
+                {registerMutation.isPending ? "Creating account..." : "Create Account"}
               </Button>
             </form>
           </Form>

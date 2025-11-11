@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth, useLogout } from "@/hooks/use-auth";
 
 const menuItems = [
   {
@@ -34,6 +35,12 @@ const menuItems = [
 
 export function AppSidebar() {
   const [location] = useLocation();
+  const { user } = useAuth();
+  const logoutMutation = useLogout();
+  
+  const initials = user?.username
+    ? user.username.substring(0, 2).toUpperCase()
+    : "JD";
 
   return (
     <Sidebar>
@@ -66,17 +73,18 @@ export function AppSidebar() {
         <div className="flex items-center gap-3 p-4 border-t border-sidebar-border">
           <Avatar className="h-8 w-8">
             <AvatarFallback className="bg-primary text-primary-foreground text-sm">
-              JD
+              {initials}
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium truncate">John Doe</p>
-            <p className="text-xs text-muted-foreground truncate">john@example.com</p>
+            <p className="text-sm font-medium truncate">{user?.username || "User"}</p>
+            <p className="text-xs text-muted-foreground truncate">Logged in</p>
           </div>
           <Button
             variant="ghost"
             size="icon"
             className="h-8 w-8"
+            onClick={() => logoutMutation.mutate()}
             data-testid="button-logout"
           >
             <LogOut className="h-4 w-4" />

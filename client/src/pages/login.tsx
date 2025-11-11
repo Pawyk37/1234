@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link } from "wouter";
 import { Database, LogIn } from "lucide-react";
+import { useLogin } from "@/hooks/use-auth";
 import {
   Form,
   FormControl,
@@ -31,8 +32,10 @@ export default function LoginPage() {
     },
   });
 
+  const loginMutation = useLogin();
+
   const onSubmit = (data: LoginFormData) => {
-    console.log("Login attempt:", data);
+    loginMutation.mutate({ username: data.email, password: data.password });
   };
 
   return (
@@ -88,9 +91,14 @@ export default function LoginPage() {
                   </FormItem>
                 )}
               />
-              <Button type="submit" className="w-full" data-testid="button-login">
+              <Button 
+                type="submit" 
+                className="w-full" 
+                data-testid="button-login"
+                disabled={loginMutation.isPending}
+              >
                 <LogIn className="h-4 w-4 mr-2" />
-                Sign In
+                {loginMutation.isPending ? "Signing in..." : "Sign In"}
               </Button>
             </form>
           </Form>
